@@ -1,0 +1,97 @@
+---
+// Importamos la constante desde tu archivo de servicios
+import { API_URL } from '../services/api.js';
+---
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Edu Labs Support</title>
+    <script is:inline src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gradient-to-br from-slate-100 to-indigo-50 min-h-screen flex items-center justify-center p-4">
+
+    <div class="bg-white p-8 rounded-2xl shadow-xl max-w-md w-full border border-slate-100">
+        <div class="text-center mb-8">
+            <h1 class="text-3xl font-bold text-slate-800">Edu Labs</h1>
+            <p class="text-slate-500 mt-2">Inicia sesión en el Help Desk</p>
+        </div>
+
+        <div id="errorAlert" class="hidden mb-4 p-3 bg-red-100 text-red-700 rounded-lg text-sm font-medium text-center"></div>
+
+        <form id="loginForm" class="space-y-5">
+            <div>
+                <label for="email" class="block text-sm font-medium text-slate-700">Correo Electrónico</label>
+                <input type="email" id="email" name="email" required 
+                    class="mt-1 block w-full px-4 py-3 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:border-indigo-600 outline-none transition-all"
+                    placeholder="ejemplo@edu-labs.co">
+            </div>
+
+            <div>
+                <label for="password" class="block text-sm font-medium text-slate-700">Contraseña</label>
+                <input type="password" id="password" name="password" required minlength="6"
+                    class="mt-1 block w-full px-4 py-3 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-600 focus:border-indigo-600 outline-none transition-all"
+                    placeholder="Mínimo 6 caracteres">
+                <p class="text-xs text-slate-400 mt-1" id="passHelp">Debe tener al menos 6 caracteres.</p>
+            </div>
+
+            <button type="submit" id="submitBtn" 
+                class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-lg transition-colors flex justify-center items-center">
+                <span>Ingresar</span>
+            </button>
+        </form>
+
+        <p class="text-center mt-6 text-sm text-slate-600">
+            ¿No tienes cuenta? <a href="/register" class="text-indigo-600 font-semibold hover:underline">Regístrate aquí</a>
+        </p>
+    </div>
+
+    <script is:inline define:vars={{ API_URL }}>
+        const form = document.getElementById('loginForm');
+        const errorAlert = document.getElementById('errorAlert');
+        const submitBtn = document.getElementById('submitBtn');
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const email = form.email.value;
+            const password = form.password.value;
+
+            if (password.length < 6) {
+                errorAlert.textContent = "La contraseña es muy corta.";
+                errorAlert.classList.remove('hidden');
+                return;
+            }
+
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<span class="animate-pulse">Conectando...</span>';
+            errorAlert.classList.add('hidden');
+
+            try {
+                const response = await fetch(`${API_URL}/login`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify({ email, password })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || 'Error en las credenciales');
+                }
+
+                localStorage.setItem('auth_token', data.token);
+                window.location.href = '/dashboard';
+            } catch (error) {
+                errorAlert.textContent = error.message;
+                errorAlert.classList.remove('hidden');
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<span>Ingresar</span>';
+            }
+        });
+    </script>
+</body>
+</html>

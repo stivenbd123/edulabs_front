@@ -1,0 +1,24 @@
+---
+// src/pages/index.astro
+---
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Cargando... - Edu Labs</title>
+</head>
+<body class="bg-slate-100 flex items-center justify-center min-h-screen">
+    <p class="text-slate-500 font-medium animate-pulse">Redirigiendo...</p>
+
+    <script>
+        // Leemos si el usuario ya tiene una llave (token) guardada
+        const token = localStorage.getItem('auth_token');
+
+        // Si tiene token, lo mandamos a sus tickets. Si no, a que inicie sesión.
+        if (token) {
+            window.location.href = '/dashboard';
+        } else {
+            window.location.href = '/login';
+        }
+    </script>
+</body>
+</html>

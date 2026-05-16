@@ -1,0 +1,162 @@
+---
+// Importamos la constante desde tu archivo de servicios
+import { API_URL } from '../../services/api.js';
+---
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nuevo Ticket - Edu Labs</title>
+    <script is:inline src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 min-h-screen pb-10">
+
+    <nav class="bg-white border-b border-slate-200 px-6 py-4 flex justify-between items-center mb-8">
+        <a href="/dashboard" class="font-bold text-xl text-indigo-600 hover:underline">← Volver al Dashboard</a>
+    </nav>
+
+    <main class="max-w-2xl mx-auto px-6">
+        <div class="bg-white p-8 rounded-xl border border-slate-200 shadow-sm">
+            <h1 class="text-2xl font-bold text-slate-800 mb-6">Crear Nuevo Ticket</h1>
+            
+            <div id="alertBox" class="hidden mb-6 p-4 rounded-lg text-sm font-medium"></div>
+
+            <form id="createTicketForm" class="space-y-5">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Título del problema</label>
+                    <input type="text" id="title" required class="w-full px-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-600 outline-none" placeholder="Ej: No puedo acceder a Moodle">
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Descripción detallada</label>
+                    <textarea id="description" required rows="4" class="w-full px-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-600 outline-none" placeholder="Explica qué estaba pasando cuando ocurrió el error..."></textarea>
+                    
+                    <button type="button" id="aiSuggestBtn" class="mt-2 text-sm bg-gradient-to-r from-purple-600 to-indigo-600 text-white px-4 py-1.5 rounded-full hover:shadow-md transition-all flex items-center gap-2">
+                        <span>✨ Autocompletar Categoría con IA</span>
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Categoría</label>
+                        <select id="category" class="w-full px-4 py-2 rounded-lg border border-slate-300 outline-none bg-white">
+                            <option value="Plataforma">Plataforma</option>
+                            <option value="Accesos">Accesos</option>
+                            <option value="Redes">Redes</option>
+                            <option value="Hardware">Hardware</option>
+                            <option value="Otro">Otro</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Prioridad</label>
+                        <select id="priority" class="w-full px-4 py-2 rounded-lg border border-slate-300 outline-none bg-white">
+                            <option value="baja">Baja</option>
+                            <option value="media">Media</option>
+                            <option value="alta">Alta</option>
+                        </select>
+                    </div>
+                </div>
+
+                <button type="submit" id="submitBtn" class="w-full bg-slate-800 hover:bg-slate-900 text-white font-semibold py-3 rounded-lg mt-4 transition-colors">
+                    Crear Ticket
+                </button>
+            </form>
+        </div>
+    </main>
+
+    <script is:inline define:vars={{ API_URL }}>
+        const token = localStorage.getItem('auth_token');
+        if (!token) window.location.href = '/login';
+
+        const form = document.getElementById('createTicketForm');
+        const alertBox = document.getElementById('alertBox');
+        const aiSuggestBtn = document.getElementById('aiSuggestBtn');
+
+        // Módulo 2: Usar IA para sugerir campos
+        aiSuggestBtn.addEventListener('click', async () => {
+            const desc = document.getElementById('description').value;
+            if (desc.length < 10) {
+                alert('Escribe un poco más en la descripción para que la IA pueda analizarlo.');
+                return;
+            }
+
+            aiSuggestBtn.innerHTML = '<span class="animate-pulse">Analizando con Gemini...</span>';
+            aiSuggestBtn.disabled = true;
+
+            try {
+                const response = await fetch(`${API_URL}/ai/suggest`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ description: desc })
+                });
+
+                if (response.ok) {
+                    const aiData = await response.json();
+                    
+                    const catSelect = document.getElementById('category');
+                    let optionExists = Array.from(catSelect.options).some(opt => opt.value === aiData.category);
+                    
+                    if(!optionExists && aiData.category) {
+                        const newOption = new Option(aiData.category, aiData.category);
+                        catSelect.add(newOption);
+                    }
+
+                    document.getElementById('category').value = aiData.category || 'Otro';
+                    document.getElementById('priority').value = aiData.priority.toLowerCase() || 'media';
+                    
+                    aiSuggestBtn.innerHTML = '<span> Campos autocompletados </span>';
+                    aiSuggestBtn.classList.replace('from-purple-600', 'from-emerald-500');
+                    aiSuggestBtn.classList.replace('to-indigo-600', 'to-emerald-600');
+                }
+            } catch (error) {
+                alert('Error al conectar con la IA. Puedes llenar los campos manualmente.');
+                aiSuggestBtn.innerHTML = '<span>✨ Autocompletar Categoría con IA</span>';
+                aiSuggestBtn.disabled = false;
+            }
+        });
+
+        // Crear el Ticket
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const submitBtn = document.getElementById('submitBtn');
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Guardando...';
+
+            const payload = {
+                title: document.getElementById('title').value,
+                description: document.getElementById('description').value,
+                category: document.getElementById('category').value,
+                priority: document.getElementById('priority').value
+            };
+
+            try {
+                const response = await fetch(`${API_URL}/tickets`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                if (response.ok) {
+                    window.location.href = '/dashboard';
+                } else {
+                    const data = await response.json();
+                    throw new Error(data.message || 'Error al crear el ticket');
+                }
+            } catch (error) {
+                alertBox.textContent = error.message;
+                alertBox.className = 'mb-6 p-4 rounded-lg text-sm font-medium bg-red-100 text-red-700 block';
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Crear Ticket';
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,122 @@
+---
+// Importamos la constante desde tu archivo de servicios
+import { API_URL } from '../services/api.js';
+---
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Registro - Edu Labs Support</title>
+    <script is:inline src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gradient-to-br from-slate-100 to-indigo-50 min-h-screen flex items-center justify-center p-4">
+
+    <div class="bg-white p-8 rounded-2xl shadow-xl max-w-md w-full border border-slate-100">
+        <div class="text-center mb-8">
+            <h1 class="text-3xl font-bold text-slate-800">Crear Cuenta</h1>
+            <p class="text-slate-500 mt-2">Únete al sistema de soporte</p>
+        </div>
+
+        <div id="errorAlert" class="hidden mb-4 p-3 bg-red-100 text-red-700 rounded-lg text-sm font-medium text-center"></div>
+        <div id="successAlert" class="hidden mb-4 p-3 bg-green-100 text-green-700 rounded-lg text-sm font-medium text-center">¡Registro exitoso! Redirigiendo...</div>
+
+        <form id="registerForm" class="space-y-4">
+            <div>
+                <label for="name" class="block text-sm font-medium text-slate-700">Nombre Completo</label>
+                <input type="text" id="name" name="name" required 
+                    class="mt-1 block w-full px-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-600 outline-none"
+                    placeholder="Juan Pérez">
+            </div>
+
+            <div>
+                <label for="email" class="block text-sm font-medium text-slate-700">Correo Electrónico</label>
+                <input type="email" id="email" name="email" required 
+                    class="mt-1 block w-full px-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-600 outline-none">
+            </div>
+
+            <div>
+                <label for="password" class="block text-sm font-medium text-slate-700">Contraseña</label>
+                <input type="password" id="password" name="password" required minlength="6"
+                    class="mt-1 block w-full px-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-600 outline-none">
+            </div>
+
+            <div>
+                <label for="password_confirmation" class="block text-sm font-medium text-slate-700">Confirmar Contraseña</label>
+                <input type="password" id="password_confirmation" name="password_confirmation" required minlength="6"
+                    class="mt-1 block w-full px-4 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-600 outline-none">
+            </div>
+
+            <button type="submit" id="submitBtn" 
+                class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-lg mt-4 transition-colors">
+                Crear Cuenta
+            </button>
+        </form>
+
+        <p class="text-center mt-6 text-sm text-slate-600">
+            ¿Ya tienes cuenta? <a href="/login" class="text-indigo-600 font-semibold hover:underline">Inicia sesión</a>
+        </p>
+    </div>
+
+    <script is:inline define:vars={{ API_URL }}>
+        const form = document.getElementById('registerForm');
+        const errorAlert = document.getElementById('errorAlert');
+        const successAlert = document.getElementById('successAlert');
+        const submitBtn = document.getElementById('submitBtn');
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const name = form.name.value;
+            const email = form.email.value;
+            const password = form.password.value;
+            const password_confirmation = form.password_confirmation.value;
+
+            if (password !== password_confirmation) {
+                errorAlert.textContent = "Las contraseñas no coinciden.";
+                errorAlert.classList.remove('hidden');
+                return;
+            }
+
+            if (password.length < 6) {
+                errorAlert.textContent = "La contraseña debe tener mínimo 6 caracteres.";
+                errorAlert.classList.remove('hidden');
+                return;
+            }
+
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Registrando...';
+            errorAlert.classList.add('hidden');
+
+            try {
+                const response = await fetch(`${API_URL}/register`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify({ name, email, password, password_confirmation })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.message || 'Error al registrar el usuario');
+                }
+                
+                localStorage.setItem('auth_token', data.token);
+                successAlert.classList.remove('hidden');
+                
+                setTimeout(() => {
+                    window.location.href = '/dashboard';
+                }, 1500);
+
+            } catch (error) {
+                errorAlert.textContent = error.message;
+                errorAlert.classList.remove('hidden');
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Crear Cuenta';
+            }
+        });
+    </script>
+</body>
+</html>

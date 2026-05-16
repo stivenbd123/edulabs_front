@@ -1,0 +1,222 @@
+---
+// Importamos la constante desde tu archivo de servicios
+import { API_URL } from '../../services/api.js';
+---
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ticket - Edu Labs</title>
+    <script is:inline src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 min-h-screen flex flex-col items-center p-6">
+
+    <div class="w-full max-w-3xl flex flex-col gap-4">
+        
+        <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+            <div class="flex justify-between items-start mb-2">
+                <h1 id="tTitle" class="font-bold text-lg text-slate-800">Cargando...</h1>
+                <span id="tStatus" class="text-xs uppercase bg-slate-100 text-slate-600 px-2 py-1 rounded font-bold"></span>
+            </div>
+            <p id="tDesc" class="text-sm text-slate-600 mb-4"></p>
+            
+            <div id="zonaAgente" class="hidden border-t border-b border-slate-100 py-3 my-3 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-semibold text-slate-500">Gestionar Estado:</span>
+                    <select id="selectEstado" class="border text-xs rounded p-1.5 bg-slate-50 outline-none focus:ring-2 focus:ring-indigo-600">
+                        <option value="abierto">Abierto</option>
+                        <option value="en_progreso">En Progreso</option>
+                        <option value="resuelto">Resuelto</option>
+                        <option value="cerrado">Cerrado</option>
+                    </select>
+                </div>
+                <button id="btnEliminar" class="hidden bg-red-100 hover:bg-red-200 text-red-700 text-xs font-bold px-3 py-1.5 rounded transition-colors">
+                    🗑️ Eliminar Ticket
+                </button>
+            </div>
+
+            <div class="flex justify-between items-center mt-2">
+                <div class="flex gap-3">
+                    <a href="/dashboard" class="text-sm text-indigo-600 hover:underline font-medium flex items-center">← Volver</a>
+                    <button id="btnHistorial" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1 rounded font-medium">
+                        📜 Ver Historial de Estados
+                    </button>
+                </div>
+                <button id="analyzeBtn" class="hidden bg-yellow-100 text-yellow-800 px-3 py-1 rounded text-sm font-bold">🤖 Analizar Ticket</button>
+            </div>
+
+            <div id="cajaHistorial" class="hidden mt-4 bg-slate-50 p-4 rounded-lg border border-slate-200">
+                <h4 class="text-xs font-bold text-slate-700 mb-2 uppercase tracking-wider">Historial de Cambios de Estado:</h4>
+                <ul id="historialLista" class="space-y-2"></ul>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 flex flex-col h-[400px]">
+            <div id="chatBox" class="flex-grow p-5 overflow-y-auto bg-slate-50"></div>
+            
+            <form id="form" class="border-t p-3 flex gap-2 bg-white">
+                <input type="text" id="msg" required autocomplete="off" class="flex-grow border rounded-lg px-4 outline-none focus:ring-2 focus:ring-indigo-600" placeholder="Escribe un mensaje...">
+                <button id="btn" class="bg-indigo-600 text-white px-5 py-2 rounded-lg font-medium">Enviar</button>
+            </form>
+        </div>
+
+    </div>
+
+    <script is:inline define:vars={{ API_URL }}>
+        // 1. Variables Globales
+        const contenedorChat = document.getElementById('chatBox');
+        const listaHistorial = document.getElementById('historialLista');
+        const ticketId = new URLSearchParams(window.location.search).get('id');
+        const token = localStorage.getItem('auth_token');
+
+        if (!token || !ticketId) window.location.href = '/login';
+
+        const headers = { 
+            'Authorization': 'Bearer ' + token, 
+            'Content-Type': 'application/json', 
+            'Accept': 'application/json' 
+        };
+        
+        let usuarioActual = null;
+        let totalMensajes = 0;
+
+        // 2. Función Principal
+        async function cargarTodo() {
+            try {
+                usuarioActual = await (await fetch(`${API_URL}/user`, { headers })).json();
+
+                const ticket = await (await fetch(`${API_URL}/tickets/${ticketId}`, { headers })).json();
+                
+                document.getElementById('tTitle').innerText = ticket.title;
+                document.getElementById('tDesc').innerText = ticket.description;
+                document.getElementById('tStatus').innerText = ticket.status.replace('_', ' ');
+                
+                // Configurar controls de Agente
+                if (usuarioActual.role === 'agent') {
+                    document.getElementById('analyzeBtn').classList.remove('hidden');
+                    document.getElementById('zonaAgente').classList.remove('hidden');
+                    document.getElementById('selectEstado').value = ticket.status;
+
+                    if (ticket.status === 'cerrado') {
+                        document.getElementById('btnEliminar').classList.remove('hidden');
+                    } else {
+                        document.getElementById('btnEliminar').classList.add('hidden');
+                    }
+                }
+
+                // Bloquear inputs si está cerrado
+                if (ticket.status === 'cerrado') {
+                    document.getElementById('msg').disabled = true;
+                    document.getElementById('btn').disabled = true;
+                    document.getElementById('msg').placeholder = "Ticket cerrado.";
+                } else {
+                    document.getElementById('msg').disabled = false;
+                    document.getElementById('btn').disabled = false;
+                    document.getElementById('msg').placeholder = "Escribe un mensaje...";
+                }
+
+                // Pintar el Historial de Cambios usando un foreach
+                listaHistorial.innerHTML = '';
+                if (ticket.history && ticket.history.length > 0) {
+                    ticket.history.forEach(h => {
+                        const fecha = new Date(h.created_at).toLocaleString();
+                        const itemHTML = `
+                            <li class="text-xs text-slate-600 bg-white p-2 rounded border border-slate-200 shadow-xs">
+                                📅 <b>${fecha}</b>: Pasó de <span class="underline">${h.old_status}</span> a <span class="font-bold text-indigo-600">${h.new_status}</span>
+                            </li>
+                        `;
+                        listaHistorial.innerHTML += itemHTML;
+                    });
+                } else {
+                    listaHistorial.innerHTML = '<p class="text-xs text-slate-400 p-1">No hay cambios registrados todavía.</p>';
+                }
+
+                cargarMensajes();
+            } catch (error) { console.error("Error cargando la vista:", error); }
+        }
+
+        // 3. Cargar y pintar mensajes
+        async function cargarMensajes() {
+            try {
+                const mensajes = await (await fetch(`${API_URL}/tickets/${ticketId}/messages`, { headers })).json();
+                contenedorChat.innerHTML = mensajes.length ? '' : '<p class="text-center text-slate-400 py-4">¡Escribe el primer mensaje!</p>';
+
+                mensajes.forEach(mensaje => {
+                    let alineacion = "", colorCaja = "", nombreAMostrar = "";
+
+                    if (mensaje.sender_id === usuarioActual.id) {
+                        alineacion = "justify-end"; colorCaja = "bg-indigo-600 text-white"; nombreAMostrar = "Tú";
+                    } else if (mensaje.is_bot === true) {
+                        alineacion = "justify-start"; colorCaja = "bg-purple-100 text-purple-800"; nombreAMostrar = "🤖 IA EduLabs";
+                    } else {
+                        alineacion = "justify-start"; colorCaja = "bg-white border text-slate-800"; nombreAMostrar = `👨‍💻 ${mensaje.sender.name} (Soporte)`;
+                    }
+
+                    contenedorChat.innerHTML += `
+                        <div class="flex w-full mb-4 ${alineacion}">
+                            <div class="max-w-[80%] flex flex-col">
+                                <span class="text-[11px] font-semibold text-slate-400 mb-1">${nombreAMostrar}</span>
+                                <div class="${colorCaja} px-4 py-2.5 rounded-xl text-sm whitespace-pre-wrap shadow-sm">${mensaje.content}</div>
+                            </div>
+                        </div>
+                    `;
+                });
+                
+                if (mensajes.length > totalMensajes) {
+                    contenedorChat.scrollTop = contenedorChat.scrollHeight;
+                    totalMensajes = mensajes.length;
+                }
+            } catch (error) { console.error("Error al cargar mensajes:", error); }
+        }
+
+        // 4. Evento Enviar Mensaje
+        document.getElementById('form').onsubmit = async (e) => {
+            e.preventDefault();
+            const texto = document.getElementById('msg').value;
+            document.getElementById('msg').disabled = document.getElementById('btn').disabled = true;
+            
+            await fetch(`${API_URL}/tickets/${ticketId}/messages`, { 
+                method: 'POST', headers, body: JSON.stringify({ content: texto }) 
+            });
+            
+            document.getElementById('msg').value = '';
+            document.getElementById('msg').disabled = document.getElementById('btn').disabled = false;
+            document.getElementById('msg').focus();
+            cargarMensajes();
+        };
+
+        // 5. Mostrar/Ocultar Historial
+        document.getElementById('btnHistorial').onclick = () => {
+            document.getElementById('cajaHistorial').classList.toggle('hidden');
+        };
+
+        // 6. Cambiar Estado (Asesores)
+        document.getElementById('selectEstado').onchange = async function() {
+            await fetch(`${API_URL}/tickets/${ticketId}`, {
+                method: 'PUT', headers, body: JSON.stringify({ status: this.value })
+            });
+            cargarTodo(); 
+        };
+
+        // 7. Eliminar Ticket (Asesores - Solo si está Cerrado)
+        document.getElementById('btnEliminar').onclick = async () => {
+            if (confirm("¿Seguro que deseas eliminar este ticket permanentemente de SQLite?")) {
+                await fetch(`${API_URL}/tickets/${ticketId}`, { method: 'DELETE', headers });
+                window.location.href = '/dashboard';
+            }
+        };
+
+        // 8. Analizar Sentimiento
+        document.getElementById('analyzeBtn').onclick = async () => {
+            document.getElementById('analyzeBtn').textContent = 'Analizando...';
+            const res = await (await fetch(`${API_URL}/tickets/${ticketId}/analyze`, { headers })).json();
+            alert(`Sentimiento: ${res.sentimiento}\n\nSugerencia: ${res.sugerencia}`);
+            document.getElementById('analyzeBtn').textContent = '🤖 Analizar Ticket';
+        };
+
+        // Inicializar y Polling de 3 segundos
+        cargarTodo();
+        setInterval(cargarMensajes, 3000);
+    </script>
+</body>
+</html>

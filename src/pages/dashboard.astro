@@ -1,0 +1,187 @@
+---
+// Importamos la constante desde tu archivo de servicios (un nivel arriba)
+import { API_URL } from '../services/api.js';
+---
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Edu Labs</title>
+    <script is:inline src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 min-h-screen">
+
+    <nav class="bg-white border-b border-slate-200 px-6 py-4 flex justify-between items-center">
+        <div class="font-bold text-xl text-indigo-600">Edu Labs Support</div>
+        <button id="logoutBtn" class="text-sm text-slate-500 hover:text-red-600 font-medium transition-colors">
+            Cerrar Sesión
+        </button>
+    </nav>
+
+    <main class="max-w-6xl mx-auto px-6 py-8">
+        
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
+            <div>
+                <h1 class="text-2xl font-bold text-slate-800">Mis Tickets</h1>
+                <p class="text-slate-500 text-sm mt-1">Gestiona tus solicitudes de soporte técnico</p>
+            </div>
+            
+            <div class="flex flex-wrap items-center gap-3">
+                <select id="filtroEstado" class="border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-600">
+                    <option value="">Todos los estados</option>
+                    <option value="abierto">Abierto</option>
+                    <option value="en_progreso">En Progreso</option>
+                    <option value="resuelto">Resuelto</option>
+                    <option value="cerrado">Cerrado</option>
+                </select>
+
+                <select id="filtroCategoria" class="border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-indigo-600">
+                    <option value="">Todas las categorías</option>
+                    <option value="Hardware">Hardware</option>
+                    <option value="Software">Software</option>
+                    <option value="Redes">Redes</option>
+                    <option value="Accesos">Accesos</option>
+                    <option value="Plataforma">Plataforma</option>
+                </select>
+
+                <button id="btnFiltrar" class="bg-slate-800 hover:bg-slate-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors">
+                    Filtrar
+                </button>
+
+                <a href="/tickets/create" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm ml-2">
+                    + Nuevo Ticket
+                </a>
+            </div>
+        </div>
+
+        <div id="ticketsContainer" class="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+            <p class="text-slate-500 col-span-full text-center py-10 animate-pulse">Cargando tickets...</p>
+        </div>
+    </main>
+
+    <script is:inline define:vars={{ API_URL }}>
+        // 1. Variables Iniciales
+        const token = localStorage.getItem('auth_token');
+        const contenedor = document.getElementById('ticketsContainer');
+
+        if (!token) {
+            window.location.href = '/login';
+        }
+
+        // 2. Cerrar Sesión
+        document.getElementById('logoutBtn').addEventListener('click', function() {
+            localStorage.removeItem('auth_token');
+            window.location.href = '/login';
+        });
+
+        // 3. Función Principal para cargar tickets
+        async function cargarTickets() {
+            try {
+                // Capturar valores de los filtros
+                const estado = document.getElementById('filtroEstado').value;
+                const categoria = document.getElementById('filtroCategoria').value;
+
+                // Armar la URL dinámica con la variable global de entorno
+                let url = `${API_URL}/tickets?`;
+                
+                if (estado !== '') {
+                    url += `status=${estado}&`;
+                }
+                
+                if (categoria !== '') {
+                    url += `category=${categoria}`;
+                }
+
+                // Hacer la petición al backend
+                const respuesta = await fetch(url, {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Authorization': 'Bearer ' + token
+                    }
+                });
+
+                if (respuesta.status === 401) {
+                    localStorage.removeItem('auth_token');
+                    window.location.href = '/login';
+                    return;
+                }
+
+                const tickets = await respuesta.json();
+                
+                // Limpiar la caja
+                contenedor.innerHTML = '';
+
+                // Si no hay resultados
+                if (tickets.length === 0) {
+                    contenedor.innerHTML = `
+                        <div class="col-span-full bg-white p-8 text-center rounded-xl border border-slate-200 shadow-sm">
+                            <p class="text-slate-500">No se encontraron tickets con esos filtros.</p>
+                        </div>
+                    `;
+                    return;
+                }
+
+                // Recorrer los tickets y pintarlos
+                tickets.forEach(ticket => {
+                    
+                    let colorEstado = 'bg-slate-100 text-slate-700'; 
+                    if (ticket.status === 'abierto') {
+                        colorEstado = 'bg-green-100 text-green-700';
+                    } else if (ticket.status === 'en_progreso') {
+                        colorEstado = 'bg-yellow-100 text-yellow-700';
+                    }
+
+                    let colorPrioridad = 'text-slate-500'; 
+                    if (ticket.priority === 'alta') {
+                        colorPrioridad = 'text-red-500 font-bold';
+                    } else if (ticket.priority === 'media') {
+                        colorPrioridad = 'text-orange-500 font-bold';
+                    }
+
+                    const estadoLimpio = ticket.status.replace('_', ' ').toUpperCase();
+
+                    const tarjetaHTML = `
+                        <a href="/tickets/view?id=${ticket.id}" class="block bg-white p-5 rounded-xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow cursor-pointer">
+                            <div class="flex justify-between items-start mb-3">
+                                <span class="text-[10px] font-bold px-2.5 py-1 rounded-full tracking-wider ${colorEstado}">
+                                    ${estadoLimpio}
+                                </span>
+                                <span class="text-xs capitalize ${colorPrioridad}">
+                                    Prioridad ${ticket.priority}
+                                </span>
+                            </div>
+                            <h3 class="font-bold text-slate-800 text-lg mb-2 truncate" title="${ticket.title}">
+                                ${ticket.title}
+                            </h3>
+                            <p class="text-slate-500 text-sm line-clamp-2 mb-4">
+                                ${ticket.description}
+                            </p>
+                            <div class="flex justify-between items-center text-xs text-slate-400 border-t border-slate-100 pt-3">
+                                <span>Categoría: ${ticket.category}</span>
+                                <span>ID: #${ticket.id}</span>
+                            </div>
+                        </a>
+                    `;
+                    
+                    contenedor.innerHTML += tarjetaHTML;
+                });
+
+            } catch (error) {
+                console.error('Error al traer los tickets:', error);
+                contenedor.innerHTML = '<p class="col-span-full text-red-500 text-center py-10">Error de conexión con el servidor.</p>';
+            }
+        }
+
+        // 4. Activar el botón de filtrar
+        document.getElementById('btnFiltrar').addEventListener('click', function() {
+            contenedor.innerHTML = '<p class="text-slate-500 col-span-full text-center py-10 animate-pulse">Buscando...</p>';
+            cargarTickets();
+        });
+
+        // 5. Ejecutar la primera vez al abrir la página
+        cargarTickets();
+
+    </script>
+</body>
+</html>
